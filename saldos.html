@@ -143,7 +143,7 @@ th:first-child,td:first-child{text-align:left}
 
   <div class="card">
     <h2>Ano contra ano</h2>
-    <p class="hint">Saldo no último lançamento de cada mês.</p>
+    <p class="hint" id="yoyHint">Saldo no último lançamento de cada mês.</p>
     <div class="legend" id="yoyLegend"></div>
     <div class="chart" id="yoy"></div>
   </div>
@@ -312,7 +312,7 @@ th:first-child,td:first-child{text-align:left}
     var t=serieTotal(), porAno={};
     D.datas.forEach(function(s,i){ var a=s.slice(0,4), mo=+s.slice(5,7)-1; (porAno[a]=porAno[a]||[])[mo]=t[i]; });
     var anos=Object.keys(porAno).sort(), atual=anos[anos.length-1];
-    var W=Math.max(320,box.clientWidth), H=W<600?220:260, m={l:52,r:44,t:10,b:24}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+    var W=Math.max(320,box.clientWidth), H=W<600?220:260, m={l:52,r:64,t:10,b:24}, iw=W-m.l-m.r, ih=H-m.t-m.b;
     var max=0; anos.forEach(function(a){ porAno[a].forEach(function(v){ if(v>max) max=v; }); });
     var step=nice(max/4), top=Math.ceil(max/step)*step;
     var X=function(mo){ return m.l+mo/11*iw; }, Y=function(v){ return m.t+ih-v/top*ih; };
@@ -326,20 +326,32 @@ th:first-child,td:first-child{text-align:left}
     anos.forEach(function(a){ var pts=[]; porAno[a].forEach(function(v,mo){ if(v!=null) pts.push(X(mo)+','+Y(v)); });
       var s=estilo[a], attrs={points:pts.join(' '),fill:'none',stroke:s.c,'stroke-width':s.w,'stroke-opacity':s.o,'stroke-linejoin':'round'}; if(s.dash) attrs['stroke-dasharray']=s.dash;
       svg.appendChild(el('polyline',attrs));
-      var lastMo=porAno[a].length-1; fins.push({a:a,y:Y(porAno[a][lastMo])+4,x:X(lastMo)+6,s:s});
+      var lastMo=porAno[a].length-1, yv=Y(porAno[a][lastMo]);
+      svg.appendChild(el('circle',{cx:X(lastMo),cy:yv,r:a===atual?4:3,fill:s.c,'fill-opacity':a===atual?1:Math.max(s.o,.6),stroke:css('--surface'),'stroke-width':2}));
+      fins.push({a:a,y0:yv,y:yv,x:X(lastMo),s:s,parcial:a===atual && D.atualizado.slice(8,10)<'25'});
       if (a===atual) svg.appendChild(el('circle',{cx:X(lastMo),cy:Y(porAno[a][lastMo]),r:4,fill:acc,stroke:css('--surface'),'stroke-width':2}));
     });
-    fins.sort(function(p,q){return p.y-q.y;}); for (var f=1; f<fins.length; f++){ if (fins[f].y-fins[f-1].y<12) fins[f].y=fins[f-1].y+12; }
-    fins.forEach(function(f){ svg.appendChild(el('text',{x:f.x,y:f.y,fill:f.s.c,'fill-opacity':Math.max(f.s.o,.7),'font-size':11,'font-family':'JetBrains Mono,monospace','font-weight':f.a===atual?600:400},f.a)); });
+    // rótulos no fim das linhas: espalha os que se sobrepõem em volta do ponto e liga cada um à sua linha
+    fins.sort(function(p,q){return p.y0-q.y0;});
+    var GAP=14, grupos=[]; fins.forEach(function(f){ var g=grupos[grupos.length-1]; if (g && f.y0-g[g.length-1].y0<GAP) g.push(f); else grupos.push([f]); });
+    for (var it=0; it<5; it++){ grupos.forEach(function(g){ var c=g.reduce(function(s,f){return s+f.y0;},0)/g.length, ini=c-(g.length-1)*GAP/2; g.forEach(function(f,k){ f.y=ini+k*GAP; }); });
+      var ok=true; for (var gi=1; gi<grupos.length; gi++){ var A=grupos[gi-1], B=grupos[gi]; if (B[0].y-A[A.length-1].y<GAP){ grupos.splice(gi-1,2,A.concat(B)); ok=false; break; } } if (ok) break; }
+    fins.forEach(function(f){
+      var lx=f.x+14;
+      if (Math.abs(f.y-f.y0)>2) svg.appendChild(el('polyline',{points:(f.x+4)+','+f.y0+' '+(lx-3)+','+f.y,fill:'none',stroke:f.s.c,'stroke-opacity':Math.max(f.s.o,.6),'stroke-width':1}));
+      else svg.appendChild(el('line',{x1:f.x+4,x2:lx-3,y1:f.y,y2:f.y,stroke:f.s.c,'stroke-opacity':Math.max(f.s.o,.6),'stroke-width':1}));
+      svg.appendChild(el('text',{x:lx,y:f.y+4,fill:f.s.c,'fill-opacity':Math.max(f.s.o,.75),'font-size':11,'font-family':'JetBrains Mono,monospace','font-weight':f.a===atual?600:400},f.a+(f.parcial?' *':'')));
+    });
     var cross=el('line',{y1:m.t,y2:m.t+ih,stroke:css('--muted'),'stroke-dasharray':'3 3',visibility:'hidden'}); svg.appendChild(cross);
     var hit=el('rect',{x:m.l,y:m.t,width:iw,height:ih,fill:'transparent'}); svg.appendChild(hit);
     box.appendChild(svg);
     var tip=tipFor(box);
     hit.addEventListener('pointermove',function(ev){ var r=svg.getBoundingClientRect(), sx=(ev.clientX-r.left)*W/r.width, mo=Math.round((sx-m.l)/iw*11); mo=Math.max(0,Math.min(11,mo));
       cross.setAttribute('x1',X(mo)); cross.setAttribute('x2',X(mo)); cross.setAttribute('visibility','visible');
-      var h='<div class="d">fim de '+MESES[mo]+'</div>'; anos.slice().reverse().forEach(function(a){ var v=porAno[a][mo]; if(v!=null) h+='<div>'+a+' <b>'+brl(v)+'</b></div>'; });
+      var h='<div class="d">fim de '+MESES[mo]+'</div>'; anos.slice().reverse().forEach(function(a){ var v=porAno[a][mo]; if(v!=null) h+='<div>'+a+' <b>'+brl(v)+'</b>'+(a===atual && mo===porAno[a].length-1 ? ' <span class="d">(até '+dtc(D.atualizado)+')</span>' : '')+'</div>'; });
       tip.innerHTML=h; placeTip(box,tip,X(mo)*r.width/W,ev.clientY-r.top); });
     hit.addEventListener('pointerleave',function(){ tip.style.display='none'; cross.setAttribute('visibility','hidden'); });
+    document.getElementById('yoyHint').textContent = 'Saldo no último lançamento de cada mês.' + (fins.some(function(f){return f.parcial;}) ? ' * ' + MESES[+D.atualizado.slice(5,7)-1] + ' de ' + atual + ' ainda em andamento (último lançamento em ' + dtc(D.atualizado) + ').' : '');
     document.getElementById('yoyLegend').innerHTML = anos.slice().reverse().map(function(a){ var s=estilo[a]; return '<span><i class="sw" style="background:'+s.c+';opacity:'+Math.max(s.o,.5)+'"></i>'+a+(a===anos[0]&&porAno[a][0]==null?' (desde '+MESES[porAno[a].findIndex(function(v){return v!=null;})]+')':'')+'</span>'; }).join('');
   }
 
