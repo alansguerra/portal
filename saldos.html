@@ -187,7 +187,7 @@ th:first-child,td:first-child{text-align:left}
   var D = null;
 
   function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-  function brl(v, dec){ return 'R$ ' + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: dec?2:0, maximumFractionDigits: dec?2:0}); }
+  function brl(v, dec){ var n=Number(v), o={minimumFractionDigits: dec?2:0, maximumFractionDigits: dec?2:0}; var txt=Math.abs(n).toLocaleString('pt-BR', o); return (n<0 && txt.replace(/[0,.]/g,'')!=='' ? '−' : '') + 'R$ ' + txt; }
   function k(v){ var a=Math.abs(v); return (v<0?'−':'') + (a>=1000 ? (a/1000).toLocaleString('pt-BR',{maximumFractionDigits: a>=100000?0:1}) + ' mil' : Math.round(a)); }
   function sinal(v){ return (v>0?'+ ':v<0?'− ':'') + brl(Math.abs(v)); }
   function dt(s){ var p=s.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
@@ -245,7 +245,7 @@ th:first-child,td:first-child{text-align:left}
     var win=t.slice(i0), media=mediaDias(t,i0), mn=Math.min.apply(null,win), mx=Math.max.apply(null,win);
     function mil(v){ var a=Math.abs(v); return 'R$ ' + (a>=1000 ? (a/1000).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' mil' : Math.round(a).toLocaleString('pt-BR')); }
     var frases=[];
-    var f1 = 'Caixa ' + (L.id==='grupo'?'do Grupo':L.id==='emporio'?'do Empório':L.id==='multi'?'da Multi':'do Turpial') + ' em <b>'+mil(t[n])+'</b>: ';
+    var f1 = 'Caixa ' + (L.id==='grupo'?'do Grupo':L.id==='emporio'?'do Empório':L.id==='multi'?'da Multi':'do Turpial') + ' em <b>'+(t[n]<0?'−':'')+mil(t[n])+'</b>'+(t[n]<0?' (negativo)':'')+': ';
     f1 += (Math.abs(w1)<1 ? 'sem mudança'+naSem : (w1>0?'subiu ':'caiu ')+'<b>'+mil(w1)+'</b>'+naSem);
     if (Math.abs(w4)>=1) f1 += (w1*w4<0 ? ', mas está ' : ' e está ') + '<b>'+mil(w4)+(w4>0?' acima':' abaixo')+'</b> de 4 semanas atrás ('+dtc(D.datas[i4])+')';
     frases.push(f1+'.');
@@ -253,7 +253,7 @@ th:first-child,td:first-child{text-align:left}
     else if (t[n]>=mx-0.5 && win.length>4) frases.push('É o <b>maior saldo</b> '+perTxt+'.');
     else { var dm=t[n]-media; frases.push('Está '+mil(dm)+(dm>=0?' acima':' abaixo')+' do saldo médio '+perTxt+' ('+mil(media)+').'); }
     var emps=L.emp, cs=D.contas.filter(function(c){ return emps.indexOf(c.empresa)>=0; });
-    var tot=cs.reduce(function(s,c){return s+c.valor;},0), cc=cs.filter(function(c){return c.tipo==='cc';}).reduce(function(s,c){return s+c.valor;},0);
+    var tot=cs.reduce(function(s,c){return s+Math.max(c.valor,0);},0), cc=cs.filter(function(c){return c.tipo==='cc';}).reduce(function(s,c){return s+c.valor;},0);
     if (tot>0 && cc>=500) frases.push(Math.round(cc/tot*100)+'% ('+mil(cc)+') está em conta corrente.');
     var rep=cs.filter(function(c){ return c.tipo!=='cc' && c.valor>0.005 && Math.abs(c.valor-c.anterior)<0.005; });
     if (rep.length) frases.push((rep.length===1?'1 saldo está igual':rep.length+' saldos estão iguais')+' ao lançamento anterior ('+dtc(D.datas[n-1])+') e pode'+(rep.length===1?'':'m')+' não ter sido atualizado'+(rep.length===1?'':'s')+': '+rep.map(function(c){ return c.banco+' '+c.conta.toLowerCase().replace(' · movimentação','')+(emps.length>1?' ('+EMP[c.empresa].nome+')':''); }).join(', ')+'.');
@@ -318,17 +318,17 @@ th:first-child,td:first-child{text-align:left}
   function renderComp(){
     var emps=loja().emp, cs=D.contas.filter(function(c){ return emps.indexOf(c.empresa)>=0 && (Math.abs(c.valor)>0.005 || Math.abs(c.anterior)>0.005); });
     var grupos=[ {id:'aplic',nome:'Aplicações'}, {id:'cx',nome:'Caixinhas'}, {id:'cc',nome:'Conta corrente'} ];
-    var tot=cs.reduce(function(s,c){return s+c.valor;},0)||1;
+    var tot=cs.reduce(function(s,c){return s+Math.max(c.valor,0);},0)||1;   // % sobre a soma dos saldos positivos
     var acc = st.loja==='grupo' ? (tema==='light' ? '#3D5A99' : '#7C9CE0') : css('--accent'), cols={aplic:acc, cx:acc+'99', cc:css('--faint')};
     var porTipo=grupos.map(function(g){ return {g:g, v:cs.filter(function(c){return c.tipo===g.id;}).reduce(function(s,c){return s+c.valor;},0)}; });
     var parado=porTipo[2].v;
-    document.getElementById('compHint').textContent = 'Em conta corrente: ' + brl(parado) + ' (' + (parado/tot*100).toLocaleString('pt-BR',{maximumFractionDigits:0}) + '% do total).';
+    document.getElementById('compHint').textContent = 'Em conta corrente: ' + brl(parado) + (parado>0 ? ' (' + (parado/tot*100).toLocaleString('pt-BR',{maximumFractionDigits:0}) + '% do total).' : '.');
     var iguais = cs.filter(function(c){ return c.valor>0.005 && Math.abs(c.valor-c.anterior)<0.005 && c.tipo!=='cc'; });
     var h='<div class="bar" role="img" aria-label="Divisão do saldo por tipo de conta">' + porTipo.filter(function(p){return p.v>0.005;}).map(function(p){ return '<div title="'+esc(p.g.nome)+': '+brl(p.v)+'" style="flex:'+p.v+';background:'+cols[p.g.id]+'"></div>'; }).join('') + '</div><div class="rows">';
     porTipo.forEach(function(p){
       cs.filter(function(c){return c.tipo===p.g.id;}).sort(function(a,b){return b.valor-a.valor;}).forEach(function(c){
         var flag = iguais.indexOf(c)>=0 ? '<span class="flag" title="Valor idêntico ao lançamento anterior ('+dtc(D.datas[D.datas.length-2])+')">sem mudança</span>' : '';
-        h+='<div class="row"><i class="sw" style="background:'+cols[c.tipo]+'"></i><span class="n">'+esc(c.banco+' · '+c.conta)+(emps.length>1?' <small>· '+EMP[c.empresa].nome+'</small>':'')+flag+'</span><span class="val">'+brl(c.valor)+'</span><span class="pct">'+(c.valor/tot*100).toLocaleString('pt-BR',{maximumFractionDigits:0})+'%</span></div>';
+        h+='<div class="row"><i class="sw" style="background:'+cols[c.tipo]+'"></i><span class="n">'+esc(c.banco+' · '+c.conta)+(emps.length>1?' <small>· '+EMP[c.empresa].nome+'</small>':'')+flag+'</span><span class="val">'+brl(c.valor)+'</span><span class="pct">'+(c.valor<0?'—':(c.valor/tot*100).toLocaleString('pt-BR',{maximumFractionDigits:0})+'%')+'</span></div>';
       });
     });
     h+='</div>';
