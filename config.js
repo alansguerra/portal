@@ -24,6 +24,11 @@ window.PORTAL_CONFIG = {
     { id: 'grupo',   nome: 'Grupo',   cor: '#A7B4C2', corClara: '#4A5560' }
   ],
 
+  // Servidores (Apps Script, só JSON por POST). Endereço da implantação "App da Web".
+  servidores: {
+    dados: 'https://script.google.com/macros/s/AKfycbxjuNA2pLwEWqs8W5ab2uP4ZOxopZqta4q1OHtTVqx7GwPHs81TiiNUi4KNeSzVbuGldw/exec'   // Portal Dados (Empresa › 10 - T.I.): saldos bancários
+  },
+
   // Atalhos do Início (ids dos itens abaixo)
   maisUsados: ['app-expedicao', 'calculadora', 'vendas-ml', 'dfc'],
 
@@ -120,8 +125,11 @@ window.PORTAL_CONFIG = {
         { id: 'balanco', nome: 'Balanço patrimonial', tipo: 'planilha',
           arquivo: 'Balanço Patrimonial 2026',
           links: { todas: 'https://docs.google.com/spreadsheets/d/1WpQJu7zajK0ljjKqAptoablKSzj2WTFY3csGNEKjArY/edit' } },
-        { id: 'aplicacoes', nome: 'Aplicações (Inter CDI)', tipo: 'planilha',
-          arquivo: 'Saldo Banco Inter CDI',
+        { id: 'saldos', nome: 'Saldos bancários', tipo: 'app',
+          descricao: 'Saldos do Inter e do Nubank por empresa, lidos da planilha de saldos.',
+          links: { todas: 'https://alansguerra.github.io/portal/saldos.html' } },
+        { id: 'aplicacoes', nome: 'Planilha de saldos (Inter e Nubank)', tipo: 'planilha',
+          arquivo: 'Painel Financeiro - Saldos (Inter e Nubank)',
           links: { todas: 'https://docs.google.com/spreadsheets/d/1pUi3qpPVlD7iRFCXZqHwNfkaGyI-n6df4DeDt8zXcqY/edit' } },
         { id: 'contabilidade', nome: 'Relatórios da contabilidade', tipo: 'planilha',
           arquivo: 'Pasta Relatórios Contabilidade (DRE, Balanço...)',
