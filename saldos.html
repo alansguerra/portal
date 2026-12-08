@@ -70,11 +70,11 @@ h1{margin:4px 0 0;font-family:'Space Grotesk',sans-serif;font-size:28px;font-wei
 .bar div{height:100%;min-width:2px}
 .rows{display:flex;flex-direction:column}
 .row{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--line);font-size:13px}
-.row .n{color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n{color:var(--text-2);min-width:0;white-space:normal}
 .row .n small{color:var(--muted)}
 .row .val{font-family:'JetBrains Mono',monospace;font-size:13px;text-align:right}
 .row .pct{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);width:44px;text-align:right}
-.flag{font-size:11px;color:var(--warn-text);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:999px;padding:1px 7px;margin-left:6px}
+.flag{white-space:nowrap;display:inline-block;font-size:11px;color:var(--warn-text);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:999px;padding:1px 7px;margin-left:6px}
 .note{font-size:12px;color:var(--muted)}
 details{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
 summary{cursor:pointer;font-size:13px;color:var(--text-2)}
@@ -236,6 +236,25 @@ th:first-child,td:first-child{text-align:left}
       '<div class="tile wide"><span class="l mono">SALDO MÉDIO · '+perNome.toUpperCase()+'</span><span class="v">'+brl(media)+'</span><span class="f">mín '+k(mn)+' · máx '+k(mx)+'</span></div>';
   }
 
+  /* ---------- avisos de saldo possivelmente desatualizado ----------
+     Inter: atualizado toda semana -> avisa se o valor repetiu o lançamento anterior.
+     Nubank: atualizado de vez em quando -> avisa só se está parado há 5 semanas (35 dias) ou mais.
+     Conta corrente e saldo zerado não entram (podem ficar iguais de verdade). */
+  var DIAS_SEM_ATUALIZAR = { Nubank: 35 };
+  function avisosContas(cs){
+    var out=[];
+    cs.forEach(function(c){
+      if (c.tipo==='cc' || !(c.valor>0.005)) return;
+      var lim = DIAS_SEM_ATUALIZAR[c.banco];
+      if (lim){
+        if (c.desde && diasEntre(c.desde, D.atualizado) >= lim) out.push({c:c, tipo:'parado', rotulo:'sem atualizar desde '+dtc(c.desde)});
+      } else if (Math.abs(c.valor-c.anterior)<0.005){
+        out.push({c:c, tipo:'repetido', rotulo:'sem mudança'});
+      }
+    });
+    return out;
+  }
+
   /* ---------- resumo (regras fixas, sem IA) ---------- */
   function renderResumo(){
     var t=serieTotal(), n=t.length-1, i0=janela(), L=loja();
@@ -255,8 +274,10 @@ th:first-child,td:first-child{text-align:left}
     var emps=L.emp, cs=D.contas.filter(function(c){ return emps.indexOf(c.empresa)>=0; });
     var tot=cs.reduce(function(s,c){return s+Math.max(c.valor,0);},0), cc=cs.filter(function(c){return c.tipo==='cc';}).reduce(function(s,c){return s+c.valor;},0);
     if (tot>0 && cc>=500) frases.push(Math.round(cc/tot*100)+'% ('+mil(cc)+') está em conta corrente.');
-    var rep=cs.filter(function(c){ return c.tipo!=='cc' && c.valor>0.005 && Math.abs(c.valor-c.anterior)<0.005; });
-    if (rep.length) frases.push((rep.length===1?'1 saldo está igual':rep.length+' saldos estão iguais')+' ao lançamento anterior ('+dtc(D.datas[n-1])+') e pode'+(rep.length===1?'':'m')+' não ter sido atualizado'+(rep.length===1?'':'s')+': '+rep.map(function(c){ return c.banco+' '+c.conta.toLowerCase().replace(' · movimentação','')+(emps.length>1?' ('+EMP[c.empresa].nome+')':''); }).join(', ')+'.');
+    var av=avisosContas(cs), nome=function(x){ return x.c.banco+' '+x.c.conta.toLowerCase().replace(' · movimentação','')+(emps.length>1?' ('+EMP[x.c.empresa].nome+')':''); };
+    var rep=av.filter(function(x){return x.tipo==='repetido';}), par=av.filter(function(x){return x.tipo==='parado';});
+    if (rep.length) frases.push((rep.length===1?'1 saldo do Inter está igual':rep.length+' saldos do Inter estão iguais')+' ao lançamento anterior ('+dtc(D.datas[n-1])+'): '+rep.map(nome).join(', ')+'.');
+    if (par.length) frases.push(par.map(function(x){ return nome(x)+' sem atualizar desde '+dtc(x.c.desde); }).join('; ')+'.');
     // mesmo ponto do ano anterior
     var hoje=D.datas[n], alvo=(+hoje.slice(0,4)-1)+hoje.slice(4), j=-1;
     for (var i=0;i<D.datas.length;i++){ if (D.datas[i]<=alvo) j=i; else break; }
@@ -323,16 +344,19 @@ th:first-child,td:first-child{text-align:left}
     var porTipo=grupos.map(function(g){ return {g:g, v:cs.filter(function(c){return c.tipo===g.id;}).reduce(function(s,c){return s+c.valor;},0)}; });
     var parado=porTipo[2].v;
     document.getElementById('compHint').textContent = 'Em conta corrente: ' + brl(parado) + (parado>0 ? ' (' + (parado/tot*100).toLocaleString('pt-BR',{maximumFractionDigits:0}) + '% do total).' : '.');
-    var iguais = cs.filter(function(c){ return c.valor>0.005 && Math.abs(c.valor-c.anterior)<0.005 && c.tipo!=='cc'; });
+    var av = avisosContas(cs), avDe=function(c){ for (var q=0;q<av.length;q++) if (av[q].c===c) return av[q]; return null; };
     var h='<div class="bar" role="img" aria-label="Divisão do saldo por tipo de conta">' + porTipo.filter(function(p){return p.v>0.005;}).map(function(p){ return '<div title="'+esc(p.g.nome)+': '+brl(p.v)+'" style="flex:'+p.v+';background:'+cols[p.g.id]+'"></div>'; }).join('') + '</div><div class="rows">';
     porTipo.forEach(function(p){
       cs.filter(function(c){return c.tipo===p.g.id;}).sort(function(a,b){return b.valor-a.valor;}).forEach(function(c){
-        var flag = iguais.indexOf(c)>=0 ? '<span class="flag" title="Valor idêntico ao lançamento anterior ('+dtc(D.datas[D.datas.length-2])+')">sem mudança</span>' : '';
+        var x = avDe(c), flag = x ? '<span class="flag" title="'+(x.tipo==='repetido'?'Valor idêntico ao lançamento anterior ('+dtc(D.datas[D.datas.length-2])+')':'Valor igual desde '+dt(c.desde))+'">'+x.rotulo+'</span>' : '';
         h+='<div class="row"><i class="sw" style="background:'+cols[c.tipo]+'"></i><span class="n">'+esc(c.banco+' · '+c.conta)+(emps.length>1?' <small>· '+EMP[c.empresa].nome+'</small>':'')+flag+'</span><span class="val">'+brl(c.valor)+'</span><span class="pct">'+(c.valor<0?'—':(c.valor/tot*100).toLocaleString('pt-BR',{maximumFractionDigits:0})+'%')+'</span></div>';
       });
     });
     h+='</div>';
-    if (iguais.length) h+='<div class="note">“Sem mudança” = mesmo valor do lançamento anterior ('+dtc(D.datas[D.datas.length-2])+'). Numa aplicação costuma indicar que o valor não foi atualizado, porque ela rende todo dia.</div>';
+    var notas=[];
+    if (av.some(function(x){return x.tipo==='repetido';})) notas.push('“Sem mudança”: saldo do Inter igual ao lançamento anterior ('+dtc(D.datas[D.datas.length-2])+'). Como rende todo dia, costuma ser valor não atualizado ou atraso do app.');
+    if (av.some(function(x){return x.tipo==='parado';})) notas.push('“Sem atualizar”: o Nubank é atualizado de vez em quando; o aviso aparece depois de 5 semanas parado.');
+    if (notas.length) h+='<div class="note">'+notas.join(' ')+'</div>';
     document.getElementById('comp').innerHTML=h;
   }
 
